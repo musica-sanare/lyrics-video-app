@@ -257,13 +257,15 @@ class HeldRender:
     def __init__(self):
         self.release = threading.Event()
 
-    def __call__(self, prepared, progress=None, cancel=None):
+    def __call__(self, prepared, progress=None, cancel=None, step=None):
         progress(0, 10)
         while not self.release.is_set():
             if cancel():
                 raise Cancelled("cancelled")
             time.sleep(0.01)
         progress(10, 10)
+        if step is not None:
+            step("audio")
 
 
 @pytest.fixture
@@ -283,9 +285,10 @@ def test_the_page_renders_the_saved_timing(render_client, song):
 
     assert started.status_code == 200 and started.json()["state"] == "running"
     assert snapshot["state"] == "done", snapshot
-    assert snapshot["output"] == "videos/song.mp4"
+    assert snapshot["output"] == "videos/song.mov"
     assert snapshot["frame"] == snapshot["frames"] == 90
-    assert (song.parent / "videos" / "song.mp4").stat().st_size > 0
+    assert snapshot["step"] == "audio"
+    assert [path.name for path in (song.parent / "videos").iterdir()] == ["song.mov"]
 
 
 def test_rendering_needs_saved_timing(render_client):
@@ -311,7 +314,7 @@ def test_one_render_at_a_time_and_no_saving_while_it_runs(render_client, held):
 
 def test_an_existing_video_is_replaced_only_when_asked(render_client, song, held):
     post(render_client, "/api/timing", {"lines": TIMED})
-    video = song.parent / "videos" / "song.mp4"
+    video = song.parent / "videos" / "song.mov"
     video.parent.mkdir()
     video.write_bytes(b"kept")
 
@@ -319,7 +322,7 @@ def test_an_existing_video_is_replaced_only_when_asked(render_client, song, held
     allowed = post(render_client, "/api/render", {"overwrite": True})
 
     assert (refused.status_code, refused.json()["code"]) == (409, "output_exists")
-    assert refused.json()["message"] == "videos/song.mp4 exists"
+    assert refused.json()["message"] == "videos/song.mov exists"
     assert allowed.json()["state"] == "running"
 
 
@@ -352,10 +355,10 @@ def test_show_in_finder_only_for_the_finished_video(render_client, song, held, m
     held.release.set()
     wait_for_render(render_client)
     (song.parent / "videos").mkdir(exist_ok=True)
-    (song.parent / "videos" / "song.mp4").write_bytes(b"video")
+    (song.parent / "videos" / "song.mov").write_bytes(b"video")
 
     assert post(render_client, "/api/render/reveal", {}).status_code == 200
-    assert opened == [["open", "-R", str(song.parent / "videos" / "song.mp4")]]
+    assert opened == [["open", "-R", str(song.parent / "videos" / "song.mov")]]
 
 
 def test_render_routes_need_the_token(render_client):
@@ -365,7 +368,7 @@ def test_render_routes_need_the_token(render_client):
 
 
 def test_an_unexpected_failure_is_reported(render_client, monkeypatch):
-    def broken(prepared, progress=None, cancel=None):
+    def broken(prepared, progress=None, cancel=None, step=None):
         raise OSError("disk full")
 
     monkeypatch.setattr(web_app, "render", broken)
@@ -533,7 +536,7 @@ def test_no_design_is_saved_while_a_video_renders(render_client, song, held):
 
 def test_the_preview_uses_the_unsaved_design(render_client, monkeypatch):
     started = []
-    monkeypatch.setattr(web_app, "render", lambda prepared, progress=None, cancel=None: started.append(prepared))
+    monkeypatch.setattr(web_app, "render", lambda prepared, progress=None, cancel=None, step=None: started.append(prepared))
 
     post(render_client, "/api/preview", {"lines": TIMED, "design": BOLD_TITLE})
     wait_for_render(render_client)
@@ -593,7 +596,7 @@ def test_saving_the_spectrum_writes_preset_tables(client, song):
 
 def test_the_preview_uses_the_unsaved_spectrum(render_client, monkeypatch):
     started = []
-    monkeypatch.setattr(web_app, "render", lambda prepared, progress=None, cancel=None: started.append(prepared))
+    monkeypatch.setattr(web_app, "render", lambda prepared, progress=None, cancel=None, step=None: started.append(prepared))
 
     post(render_client, "/api/preview", {"lines": TIMED, "design": TALL_SPECTRUM})
     wait_for_render(render_client)

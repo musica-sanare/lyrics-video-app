@@ -74,7 +74,7 @@ in any folder.
 2. Choose the three files, give the title and credits, and choose a design and a font. "Create and open" writes the
    song file next to the audio (`<audio name>.toml`) and opens it. Nothing is copied.
 3. Tap the times (Tap mode), check them in the preview video, change the look in the Design mode, and Save.
-4. "Render video" writes `videos/<song file name>.mp4` next to the song file.
+4. "Render video" writes `videos/<song file name>.mov` next to the song file, with the song's audio unchanged.
 
 The details of each step are in section 4.
 
@@ -217,7 +217,7 @@ uv run lyrics-video start
 6. **Save:** the Save button or `⌘S` writes the timing file, and the design into the song file when it changed.
    Nothing is written before that, and leaving the page with unsaved changes asks first.
 7. **Render video:** renders the whole video from the saved timing and design, as the `render` command does
-   (section 5), into `videos/<song file name>.mp4`.
+   (section 5), into `videos/<song file name>.mov` with the song's audio unchanged.
    - The button waits until everything is saved, so the video always matches the timing file and the song file.
    - A bar shows the progress and the time left. Cancel stops the render and leaves no file.
    - An existing video is replaced only after you confirm. When the video is done, "Show in Finder" selects it.
@@ -287,9 +287,10 @@ At a pause, the caption starts to fade out at its end time. Captions shorter tha
 uv run lyrics-video render work/my-song/song.toml
 ```
 
-Renders the lyrics video with the song's audio into `videos/<song file name>.mp4` next to the song file
-(`videos/song.mp4` for `song.toml`). Its frames are the stills of section 3: the background, the title, the captions
-by the timing, the credits and the spectrum on top. Size and frame rate come from the song file's `[video]`.
+Renders the lyrics video with the song's audio into `videos/<song file name>.mov` next to the song file
+(`videos/song.mov` for `song.toml`). Its frames are the stills of section 3: the background, the title, the captions
+by the timing, the credits and the spectrum on top. Size and frame rate come from the song file's `[video]`. The audio
+is the song's audio file unchanged (see "The audio in the video" below).
 
 Before the long part starts, `render` checks everything that can fail quickly (the song file, the timing, the
 background image, the fonts, an existing video) and prints a summary:
@@ -297,7 +298,7 @@ background image, the fonts, an existing video) and prints a summary:
 ```text
 Song: Song Title (song.wav, 279.5 s)
 Design: soft; timed captions: 18
-Rendering work/my-song/videos/song.mp4
+Rendering work/my-song/videos/song.mov
 ```
 
 Check the title and the audio file there: a song file copied from another song shows it at once.
@@ -307,7 +308,8 @@ Check the title and the audio file there: a song file copied from another song s
 - Progress is shown on stderr. `Ctrl+C` stops the render and leaves no file.
 - An existing video is not replaced without `--overwrite`. The video is written to a temporary file first, so a file
   with the final name is always complete.
-- A 4.7-minute song takes about 2.5 minutes on an M1 Mac and gives a file of about 125 MB.
+- A 4.7-minute song takes about 2.5 minutes on an M1 Mac. The H.264 video takes about 115 MB, plus the size of the
+  audio file.
 
 To check one part before rendering the whole song, give its start and length:
 
@@ -315,18 +317,39 @@ To check one part before rendering the whole song, give its start and length:
 uv run lyrics-video render work/my-song/song.toml --start 60 --duration 15
 ```
 
-This writes `videos/song_60s-75s.mp4` (`song_60s-end.mp4` without `--duration`). Its frames are the same as the whole
-video's at those times, and its audio is cut to match.
+This writes `videos/song_60s-75s.mov` (`song_60s-end.mov` without `--duration`). Its frames are the same as the whole
+video's at those times, and its audio is the song's samples under those frames.
 
 | Option | Default | Meaning |
 |---|---|---|
-| `-o`, `--output FILE` | `videos/<song file name>.mp4` | Another video file: `.mp4` for H.264, `.mov` for ProRes |
+| `-o`, `--output FILE` | `videos/<song file name>.mov` | Another video file; it must end in `.mov` |
 | `--overwrite` | off | Replace an existing video |
 | `--start SECONDS`, `--duration SECONDS` | the whole song | Render only part of the song |
 | `--design NAME` | the song file's | Another design, a built-in name or a file; the song file's design overrides apply |
 | `--workers N` | `0` (automatic) | Render processes; `1` renders in a single process |
-| `--codec CODEC` | `h264` | `h264` or `prores` (ProRes 422, much larger files for editing) |
+| `--codec CODEC` | `h264` | `h264` (standard) or `prores` (ProRes 422 for editing, written as `<song file name>_prores.mov`) |
 | `--crf N` | `18` | H.264 quality from 0 to 51; lower is better and larger |
+
+### The audio in the video
+
+Every video carries the song's audio file as it is: the same samples, never re-encoded to a lossy format.
+
+- The frames are rendered first. Then the audio file's own stream is copied into the `.mov` next to them.
+- The audio is stored as PCM instead in two cases: when the `.mov` cannot hold the audio's codec (FLAC, for example),
+  and for a part of the song. PCM holds the decoded samples exactly, so nothing more is lost.
+- After writing, `render` decodes the video's audio and the audio file and compares them sample for sample. It prints
+  "The audio matches … sample for sample." If they differ, the render fails and no video is written.
+- The two formats differ only in the picture:
+
+| Format | Video | File | For |
+|---|---|---|---|
+| Standard (`h264`) | H.264, CRF 18 | `<song file name>.mov`, about 115 MB for 4.7 minutes plus the audio file | Uploading and watching; looks the same as ProRes at normal viewing |
+| ProRes (`prores`) | ProRes 422 | `<song file name>_prores.mov`, about 1.2 GB a minute at 1080p30 | Editing in another app |
+
+> [!WARNING]
+> Video editors may retime a video whose frame rate differs from their project. iMovie, for example, plays a 30 fps
+> video in a 29.97 fps project 0.1 % slower, so its audio drifts by about 0.3 s over 5 minutes. To edit a video
+> further, set the song file's `[video] fps` to the project's rate (for example `29.97`) before rendering.
 
 ## 6. Designs
 

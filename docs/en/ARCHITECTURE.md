@@ -18,7 +18,7 @@ flowchart TB
     web["web/: server and sync page"]
   end
   subgraph frames["Frames"]
-    still["still.py, render.py"]
+    still["still.py, render.py, soundtrack.py"]
     backdrop["backdrop.py: LyricsBackdrop"]
     layers["layers.py: pictures drawn once"]
   end
@@ -37,7 +37,7 @@ flowchart TB
 | Layer | Modules | Responsibility |
 |---|---|---|
 | Song and designs | `config.py`, `design.py`, `designs/*.toml`, `lyrics.py`, `timing.py`, `errors.py` | Read and validate the song file, the design with its overrides, the lyrics file and the timing file (LRC). Paths are resolved against the song file |
-| Frames | `layers.py`, `backdrop.py`, `still.py`, `render.py` | Draw the parts of a frame (background, title, captions, credits), compose them by time under the spectrum, and hand them to audio-spectrum-app for stills and videos |
+| Frames | `layers.py`, `backdrop.py`, `still.py`, `render.py`, `soundtrack.py` | Draw the parts of a frame (background, title, captions, credits), compose them by time under the spectrum, hand them to audio-spectrum-app for stills and videos, and add the song's audio unchanged to videos |
 | audio-spectrum-app | `audio_spectrum` (another repository) | Decode the song, analyse it and draw the spectrum over this app's backdrop, for stills and videos |
 | Commands and the page | `cli.py`, `web/`, `app_files.py`, `app_bundle.py`, `app_icon.py` | Turn user actions into calls of the layers below, and write files; keep the app's own files and its app bundle |
 
@@ -86,10 +86,16 @@ sequenceDiagram
    missing image or font fails before any worker starts. It returns the `RenderJob` and a summary.
 2. `render` calls `render_video` with that job. audio-spectrum-app pickles the backdrop to its worker processes, calls
    `frame` there for each frame of the whole song (also for a part, from `start`), draws the spectrum on top and
-   encodes the video with the audio through a temporary file.
+   encodes the frames without audio into a hidden temporary file next to the output (`frames_path`).
+3. `add_soundtrack` (`soundtrack.py`) muxes the song's audio file into the final `.mov` with ffmpeg. It copies the
+   audio stream as it is, or stores it as PCM when the `.mov` cannot hold the codec and for a part of the song (the
+   samples under its frames, `VideoPart`). It then decodes the output's audio and the audio file to 64-bit floats and
+   compares their MD5 sums; a mismatch fails the render. The output is written through a temporary name and a rename,
+   and the frames file is removed in every case.
 
-A still is therefore the same picture as the video frame it stands for (up to H.264 compression). Ctrl+C interrupts
-`render_video`, which stops its workers and removes the temporary file.
+A still is therefore the same picture as the video frame it stands for (up to H.264 compression), and the video's
+audio has the audio file's samples. Ctrl+C interrupts `render_video` or the ffmpeg step, which stop and remove their
+temporary files.
 
 ### Captions by time
 
@@ -184,6 +190,8 @@ flowchart LR
 ## 3. Rules every change keeps
 
 - **Frame `n` shows the audio at `n / fps`.** Captions and credits are placed by time, never by real-time playback.
+- **A video's audio is the song's audio file, sample for sample.** It is never re-encoded to a lossy format, and every
+  render checks it before the video gets its final name (`soundtrack.py`).
 - **The backdrop is picklable and pure.** It holds settings and paths only; pictures are built lazily in each process
   (`__getstate__` drops them). `frame` depends only on its arguments and never changes cached pictures.
 - **Stills equal video frames.** Every preview goes through `LyricsBackdrop` and audio-spectrum-app's `Preview`, never

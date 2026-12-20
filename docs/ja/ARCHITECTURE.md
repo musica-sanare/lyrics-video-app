@@ -1,4 +1,4 @@
-<!-- source: docs/en/ARCHITECTURE.md blob a9a7d800484b8409f86ed6d0d77d86dd11db2387 -->
+<!-- source: docs/en/ARCHITECTURE.md blob b9744c624ec34c6e96be32b3c791b9a33e79da7a -->
 [English](../en/ARCHITECTURE.md) | 日本語 · [目次に戻る](README.md)
 
 > この文書は[英語版](../en/ARCHITECTURE.md)の翻訳。内容が異なる場合は英語版が優先する。
@@ -19,7 +19,7 @@ flowchart TB
     web["web/：サーバーと sync ページ"]
   end
   subgraph frames["フレーム"]
-    still["still.py、render.py"]
+    still["still.py、render.py、soundtrack.py"]
     backdrop["backdrop.py：LyricsBackdrop"]
     layers["layers.py：一度だけ描く絵"]
   end
@@ -38,7 +38,7 @@ flowchart TB
 | 層 | モジュール | 役割 |
 |---|---|---|
 | 曲とデザイン | `config.py`、`design.py`、`designs/*.toml`、`lyrics.py`、`timing.py`、`errors.py` | 曲ファイル、上書きを反映したデザイン、歌詞ファイル、タイミングファイル（LRC）を読んで検証する。パスは曲ファイルを基準に解決する |
-| フレーム | `layers.py`、`backdrop.py`、`still.py`、`render.py` | フレームの部品（背景、曲名、字幕、クレジット）を描き、時刻に合わせてスペクトラムの下に重ね、静止画や動画のために audio-spectrum-app へ渡す |
+| フレーム | `layers.py`、`backdrop.py`、`still.py`、`render.py`、`soundtrack.py` | フレームの部品（背景、曲名、字幕、クレジット）を描き、時刻に合わせてスペクトラムの下に重ね、静止画や動画のために audio-spectrum-app へ渡し、動画には曲の音声をそのまま入れる |
 | audio-spectrum-app | `audio_spectrum`（別リポジトリ） | 曲をデコードして解析し、このアプリの backdrop の上にスペクトラムを描く。静止画にも動画にも使う |
 | コマンドとページ | `cli.py`、`web/`、`app_files.py`、`app_bundle.py`、`app_icon.py` | 利用者の操作を下の層の呼び出しに変え、ファイルを書く。アプリ自身のファイルとアプリのバンドルも扱う |
 
@@ -82,10 +82,15 @@ sequenceDiagram
 1. `prepare_render` は、すぐ失敗しうる処理をこのプロセスで済ませる。曲ファイルとタイミングを読み、既存の出力を断り、曲を一度デコードして長さを求め、
    時刻を確かめ、`prepare` を呼ぶ。そのため画像やフォントが見つからなければ、ワーカーを起動する前に失敗する。返り値は `RenderJob` と概要だ。
 2. `render` がそのジョブで `render_video` を呼ぶ。audio-spectrum-app は backdrop を pickle してワーカープロセスに送り、
-   曲全体のフレームごとに（一部だけのときも `start` から）そこで `frame` を呼び、上にスペクトラムを描き、一時ファイルを通して音声付きの動画にする。
+   曲全体のフレームごとに（一部だけのときも `start` から）そこで `frame` を呼び、上にスペクトラムを描き、
+   出力の隣の隠し一時ファイル（`frames_path`）に音声なしで書く。
+3. `add_soundtrack`（`soundtrack.py`）が、ffmpeg で曲の音声ファイルを最終的な `.mov` に入れる。音声ストリームはそのままコピーする。
+   `.mov` に入らないコーデックのときと曲の一部のとき（そのフレームに当たるサンプル、`VideoPart`）は、PCM として入れる。
+   そのあと出力の音声と音声ファイルを 64 ビット浮動小数点にデコードし、MD5 を比べる。一致しなければ書き出しは失敗する。
+   出力は一時的な名前で書いてから名前を変え、フレームのファイルはどの場合も消す。
 
-そのため静止画は、対応する動画のフレームと（H.264 の圧縮を除けば）同じ画像になる。Ctrl+C は `render_video` を中断し、
-ワーカーを止めて一時ファイルを消す。
+そのため静止画は、対応する動画のフレームと（H.264 の圧縮を除けば）同じ画像になり、動画の音声は音声ファイルと同じサンプルを持つ。
+Ctrl+C は `render_video` か ffmpeg の処理を中断し、それぞれが一時ファイルを消す。
 
 ### 時刻に合わせた字幕
 
@@ -165,6 +170,8 @@ flowchart LR
 ## 3. どの変更でも守る決まり
 
 - **フレーム `n` は時刻 `n / fps` の音声を映す。** 字幕とクレジットは時刻で置き、実時間の再生には頼らない。
+- **動画の音声は、曲の音声ファイルとサンプル単位で同じ。** 劣化する形式に変換し直すことはなく、書き出しのたびに、
+  動画に最終的な名前を付ける前に確かめる（`soundtrack.py`）。
 - **backdrop は pickle でき、副作用がない。** 持つのは設定とパスだけで、絵は各プロセスで必要になったときに作る（`__getstate__` が捨てる）。
   `frame` の結果は引数だけで決まり、キャッシュした絵を書き換えない。
 - **静止画は動画のフレームと一致する。** プレビューはすべて `LyricsBackdrop` と audio-spectrum-app の `Preview` を通し、別の描画経路を作らない。

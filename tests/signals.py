@@ -8,10 +8,15 @@ import soundfile
 SAMPLE_RATE = 48000
 
 
-def write_sine(path: Path, frequency: float = 440.0, seconds: float = 1.0, amplitude: float = 0.5) -> Path:
+def write_sine(
+    path: Path, frequency: float = 440.0, seconds: float = 1.0, amplitude: float = 0.5, subtype: str | None = None
+) -> Path:
+    """A stereo sine; `subtype` is soundfile's sample format, such as "PCM_24" (its default for the file type if
+    None). The right channel is a fifth higher, so swapped or mixed channels show in a sample comparison."""
     t = np.arange(round(seconds * SAMPLE_RATE)) / SAMPLE_RATE
-    tone = (amplitude * np.sin(2 * np.pi * frequency * t)).astype(np.float32)
-    soundfile.write(path, np.stack([tone, tone], axis=1), SAMPLE_RATE)
+    left = (amplitude * np.sin(2 * np.pi * frequency * t)).astype(np.float32)
+    right = (amplitude * np.sin(2 * np.pi * frequency * 1.5 * t)).astype(np.float32)
+    soundfile.write(path, np.stack([left, right], axis=1), SAMPLE_RATE, subtype=subtype)
     return path
 
 

@@ -1,6 +1,9 @@
-"""Whole videos: the backdrop under the spectrum, rendered by audio-spectrum-app's `render_video` (ADR-001)."""
+"""Whole videos: the backdrop under the spectrum, rendered by audio-spectrum-app's `render_video` (ADR-001), with
+the song's own audio added unchanged afterwards (ADR-016)."""
 
 import dataclasses
+import os
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,13 +22,18 @@ from audio_spectrum import (
 from lyrics_video.backdrop import LyricsBackdrop, timed_captions
 from lyrics_video.config import Song, song_design, spectrum_preset
 from lyrics_video.errors import ConfigError, OutputExistsError, SpectrumError
+from lyrics_video.soundtrack import VideoPart, add_soundtrack
 from lyrics_video.timing import TimedLine, check_inside, read_lrc
 
 VIDEOS_DIR = "videos"
 # H.264 quality. audio-spectrum-app's 14 keeps thin lines clean for chroma keying, which a finished video does not
 # need; 18 looks the same and gives smaller files.
 DEFAULT_CRF = 18
-SUFFIXES = {"h264": ".mp4", "prores": ".mov"}
+# Both formats are `.mov`, which holds the song's audio as it is (PCM included); ProRes adds `_prores` to the name.
+VIDEO_SUFFIX = ".mov"
+CODEC_NAME_SUFFIXES = {"h264": "", "prores": "_prores"}
+# ProRes 422 at 1080p30 measured about 158 Mbit/s with the owner's song (Phase 8 plan, "Today").
+PRORES_BYTES_PER_PIXEL_FRAME = 0.32
 # The preview before rendering: small, light and silent (the page plays it in step with the song's audio).
 PREVIEW_HEIGHT = 540
 PREVIEW_FPS = 15.0
@@ -46,15 +54,31 @@ class PreparedRender:
     song_seconds: float
     timed: int
     untimed: list[TimedLine]
+    output: Path
+    """The finished video. For a video with the song's audio, `job` renders the frames into a temporary file first."""
+    with_audio: bool = True
+    """Whether the song's audio is added to `job`'s frames (not for the silent preview)."""
 
 
 def default_output(song: Song, start: float = 0.0, duration: float | None = None, codec: Codec = "h264") -> Path:
-    """`videos/<song file name>.mp4` next to the song file; a part adds its times, as `song_60s-75s.mp4`."""
-    name = song.path.stem
+    """`videos/<song file name>.mov` next to the song file, `<name>_prores.mov` for ProRes; a part adds its times, as
+    `song_60s-75s.mov`."""
+    name = song.path.stem + CODEC_NAME_SUFFIXES[codec]
     if start > 0 or duration is not None:
         end = f"{start + duration:g}s" if duration is not None else "end"
         name += f"_{start:g}s-{end}"
-    return song.path.parent / VIDEOS_DIR / f"{name}{SUFFIXES[codec]}"
+    return song.path.parent / VIDEOS_DIR / f"{name}{VIDEO_SUFFIX}"
+
+
+def prores_bytes(song: Song, seconds: float) -> int:
+    """About how large a ProRes 422 video of `seconds` is with the song file's size and frame rate."""
+    video = song.video
+    return round(video.width * video.height * video.fps * seconds * PRORES_BYTES_PER_PIXEL_FRAME)
+
+
+def frames_path(output: Path) -> Path:
+    """The hidden temporary file for the frames, next to the finished video, removed after the audio is added."""
+    return output.with_name(f".{output.stem}.frames-{os.getpid()}{VIDEO_SUFFIX}")
 
 
 def prepare_render(
@@ -77,8 +101,10 @@ def prepare_render(
     if song.timing is None:
         raise ConfigError(f"{song.path}: timing is not set; time the captions with `lyrics-video sync` first")
     output = output.expanduser() if output is not None else default_output(song, start, duration, codec)
-    if output.suffix.lower() != SUFFIXES[codec]:
-        raise ConfigError(f"{output}: a {codec} video needs the {SUFFIXES[codec]} extension")
+    if output.suffix.lower() != VIDEO_SUFFIX:
+        raise ConfigError(
+            f"{output}: videos need the {VIDEO_SUFFIX} extension, which holds the song's audio unchanged"
+        )
     if output.exists() and not overwrite:
         raise OutputExistsError(f"{output} exists; nothing was rendered (use --overwrite to replace it)")
     chosen = song_design(song.path, design, song.design_overrides) if design else song.design
@@ -97,20 +123,20 @@ def prepare_render(
         raise SpectrumError(str(error)) from None
     job = RenderJob(
         audio_path=song.audio,
-        output_path=output,
+        output_path=frames_path(output),
         preset=preset,
         width=video.width,
         height=video.height,
         fps=video.fps,
-        encode=EncodeSettings(codec=codec, crf=crf),
+        encode=EncodeSettings(codec=codec, crf=crf, include_audio=False),
         workers=workers,
-        overwrite=overwrite,
+        overwrite=True,
         start=start,
         duration=duration,
         backdrop=backdrop,
     )
     untimed = [line for line in timing if line.start is None]
-    return PreparedRender(job, song.title, chosen.name, song_seconds, len(captions), untimed)
+    return PreparedRender(job, song.title, chosen.name, song_seconds, len(captions), untimed, output)
 
 
 def preview_size(song: Song) -> tuple[int, int, float]:
@@ -150,17 +176,39 @@ def prepare_preview(song: Song, lines: list[TimedLine], song_seconds: float, out
         backdrop=backdrop,
     )
     untimed = [line for line in lines if line.start is None]
-    return PreparedRender(job, song.title, song.design.name, song_seconds, len(captions), untimed)
+    return PreparedRender(
+        job, song.title, song.design.name, song_seconds, len(captions), untimed, output, with_audio=False
+    )
 
 
 def render(
-    prepared: PreparedRender, progress: Progress | None = None, cancel: CancelCheck | None = None
+    prepared: PreparedRender,
+    progress: Progress | None = None,
+    cancel: CancelCheck | None = None,
+    step: Callable[[str], None] | None = None,
 ) -> RenderResult:
-    """Render the video; a failed, cancelled or interrupted render leaves no file. `Cancelled` passes through."""
-    prepared.job.output_path.parent.mkdir(parents=True, exist_ok=True)
+    """Render the video; a failed, cancelled or interrupted render leaves no file. `Cancelled` passes through.
+
+    The frames come first; then, for a video with audio, `step("audio")` is called and the song's audio is added
+    unchanged and checked sample for sample.
+    """
+    job = prepared.job
+    prepared.output.parent.mkdir(parents=True, exist_ok=True)
+    started = time.perf_counter()
     try:
-        return render_video(prepared.job, progress, cancel)
+        frames = render_video(job, progress, cancel)
+        if not prepared.with_audio:
+            return frames
+        if step is not None:
+            step("audio")
+        whole_song = job.start == 0 and job.duration is None
+        part = None if whole_song else VideoPart.starting_at(job.start, frames.frames, job.fps)
+        add_soundtrack(job.output_path, job.audio_path, prepared.output, part, cancel)
     except Cancelled:
         raise
     except AudioSpectrumError as error:
         raise SpectrumError(str(error)) from None
+    finally:
+        if prepared.with_audio:
+            job.output_path.unlink(missing_ok=True)
+    return RenderResult(output_path=prepared.output, frames=frames.frames, seconds=time.perf_counter() - started)

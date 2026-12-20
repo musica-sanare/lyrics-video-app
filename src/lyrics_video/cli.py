@@ -69,12 +69,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="render the whole lyrics video",
         description=(
             "Render the lyrics video with the song's audio: the design's background, title, captions by the song's "
-            "timing and credits, with the spectrum on top. By default it is written to videos/<song file name>.mp4 "
-            "next to the song file."
+            "timing and credits, with the spectrum on top. The audio is the song's audio file unchanged, checked "
+            "sample for sample. By default it is written to videos/<song file name>.mov next to the song file "
+            "(<song file name>_prores.mov for ProRes)."
         ),
     )
     render_parser.add_argument("song", type=Path, help="the song file (TOML)")
-    render_parser.add_argument("-o", "--output", type=Path, help="the video file (.mp4 for h264, .mov for prores)")
+    render_parser.add_argument("-o", "--output", type=Path, help="the video file (.mov)")
     render_parser.add_argument("--overwrite", action="store_true", help="replace an existing video")
     render_parser.add_argument(
         "--start", type=_non_negative, default=0.0, metavar="SECONDS", help="render only part of the song, from here"
@@ -85,7 +86,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--workers", type=_non_negative_int, default=0, help="render processes; 0 picks them automatically"
     )
     render_parser.add_argument(
-        "--codec", choices=["h264", "prores"], default="h264", help="h264 (.mp4) or prores (.mov)"
+        "--codec", choices=["h264", "prores"], default="h264",
+        help="the video: h264 (standard, small) or prores (ProRes 422, for editing); both keep the song's audio",
     )
     render_parser.add_argument(
         "--crf", type=_crf, default=DEFAULT_CRF, help=f"H.264 quality from 0 to 51, lower is better ({DEFAULT_CRF})"
@@ -193,7 +195,7 @@ def run_render(song: Song, args: argparse.Namespace) -> int:
             crf=args.crf,
         )
         print_summary(prepared)
-        result = render(prepared, progress=TextProgress(sys.stderr))
+        result = render(prepared, progress=TextProgress(sys.stderr), step=_print_step)
     except KeyboardInterrupt:
         print("\ncancelled; no video was written", file=sys.stderr)
         return EXIT_INTERRUPTED
@@ -214,13 +216,19 @@ def print_summary(prepared: PreparedRender) -> None:
     part = ""
     if job.start > 0 or job.duration is not None:
         part = f" from {job.start:g} s" + (f" for {job.duration:g} s" if job.duration is not None else " to the end")
-    print(f"Rendering {job.output_path}{part}")
+    print(f"Rendering {prepared.output}{part}")
 
 
 def print_result(prepared: PreparedRender, result: RenderResult) -> None:
     video_seconds = result.frames / prepared.job.fps
     share = result.seconds / video_seconds * 100 if video_seconds > 0 else 0
     print(f"Wrote {result.output_path} in {result.seconds:.1f} s ({share:.0f} % of its length)")
+    print(f"The audio matches {prepared.job.audio_path.name} sample for sample.")
+
+
+def _print_step(step: str) -> None:
+    if step == "audio":
+        print("Adding the song's audio and checking it…", file=sys.stderr, flush=True)
 
 
 class TextProgress:

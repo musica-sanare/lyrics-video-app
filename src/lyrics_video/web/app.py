@@ -191,6 +191,8 @@ class RenderTask:
         self.state = "idle"
         self.frame = 0
         self.frames = 0
+        self.step = "frames"
+        """"frames" while the frames render, "audio" while the song's audio is added and checked."""
         self.output: Path | None = None
         self.untimed = 0
         self.started = 0.0
@@ -207,13 +209,14 @@ class RenderTask:
         self.cancel.clear()
         with self.lock:
             self.kind, self.state, self.frame, self.frames, self.seconds, self.error = kind, "running", 0, 0, None, None
-            self.output, self.untimed, self.started = prepared.job.output_path, len(prepared.untimed), time.monotonic()
+            self.step = "frames"
+            self.output, self.untimed, self.started = prepared.output, len(prepared.untimed), time.monotonic()
         self.thread = threading.Thread(target=self._run, args=(prepared,), daemon=True)
         self.thread.start()
 
     def _run(self, prepared: PreparedRender) -> None:
         try:
-            render(prepared, progress=self._progress, cancel=self.cancel.is_set)
+            render(prepared, progress=self._progress, cancel=self.cancel.is_set, step=self._step)
         except Cancelled:
             state, error = "cancelled", None
         except Exception as failure:  # reported to the page, which otherwise would wait for this render forever
@@ -227,6 +230,10 @@ class RenderTask:
         with self.lock:
             self.frame, self.frames = done, total
 
+    def _step(self, step: str) -> None:
+        with self.lock:
+            self.step = step
+
     def snapshot(self, folder: Path) -> dict:
         with self.lock:
             output = self.output
@@ -235,7 +242,8 @@ class RenderTask:
                 name = str(output.relative_to(folder)) if output.is_relative_to(folder) else str(output)
             elapsed = self.seconds if self.seconds is not None else time.monotonic() - self.started
             return {
-                "kind": self.kind, "state": self.state, "frame": self.frame, "frames": self.frames, "output": name,
+                "kind": self.kind, "state": self.state, "step": self.step, "frame": self.frame, "frames": self.frames,
+                "output": name,
                 "untimed": self.untimed, "elapsed": elapsed if self.state != "idle" else 0.0, "error": self.error,
             }
 
