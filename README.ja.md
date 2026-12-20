@@ -1,4 +1,4 @@
-<!-- source: README.md blob fe9ac2711487ca72a960e253e93b4b653f729396 -->
+<!-- source: README.md blob c508d9a9eaf693830f4d71c20d9dcdeb19eb537d -->
 [English](README.md) | 日本語
 
 > この文書は[英語版](README.md)の翻訳。内容が異なる場合は英語版が優先する。
@@ -9,9 +9,10 @@
 クレジット、[audio-spectrum-app](https://github.com/musica-sanare/audio-spectrum-app) が描くオーディオスペクトラムと、
 曲の音声でできている。動画編集ソフトで字幕画像を重ねていた手作業を、これで置き換える。
 
-**状況：** Phase 7 は受け入れ済みで、バージョンは 0.6.0。専用のアイコンで Dock からアプリを起動し、どのフォルダのファイルからでも新しい曲を
+**状況：** Phase 8 は受け入れ済みで、バージョンは 0.7.0。専用のアイコンで Dock からアプリを起動し、どのフォルダのファイルからでも新しい曲を
 作れる。タイミング付け、スペクトラムを含む見た目の設定、動画全体の数十秒でのプレビュー、書き出しまで、一つのページで済む。
-clone したら `uv sync` だけでインストールできる。詳しくは [Phase 7 acceptance](docs/working/PHASE7_ACCEPTANCE.md)（英語のみ）を参照。
+動画には曲の音声ファイルがそのまま入り、サンプル単位で確かめる。形式は標準の H.264 か ProRes の `.mov` だ。
+clone したら `uv sync` だけでインストールできる。詳しくは [Phase 8 acceptance](docs/working/PHASE8_ACCEPTANCE.md)（英語のみ）を参照。
 
 ## 今できること
 

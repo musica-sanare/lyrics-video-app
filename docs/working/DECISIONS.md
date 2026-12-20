@@ -124,6 +124,8 @@ first ones: [Handoff](HANDOFF.md) and the [Phase 0 plan](PHASE0_PLAN.md).
   renders in about half the song's length on an idle M1; with other load on the machine it can take longer than the
   song. Rejected: overlaying a backdrop video and a spectrum video with ffmpeg (two encodes and a second sync path)
   and running audio-spectrum-app's CLI as a subprocess (it cannot take a backdrop).
+- Update (2026-12-20, Phase 8): videos are `.mov` with the song's audio unchanged, and the page chooses the format;
+  see ADR-016.
 
 ## ADR-008: A low-resolution preview video of the whole song on the sync page
 
@@ -280,3 +282,27 @@ first ones: [Handoff](HANDOFF.md) and the [Phase 0 plan](PHASE0_PLAN.md).
   credentials. The first `uv sync` needs the network, as for every other dependency; everyday use stays offline. A
   change in audio-spectrum-app reaches this app only through a new tag. Rejected: the path dependency (C1) and a PyPI
   release (C3).
+
+## ADR-016: Videos keep the song's audio unchanged
+
+- Context: Videos carried the song's audio encoded to AAC by audio-spectrum-app's encoder. To keep the original
+  audio, the owner laid the WAV over the video in iMovie, whose 29.97 fps project retimed the 30 fps video so the
+  audio drifted by about 0.3 s over 5 minutes. Measurements showed the video's own AAC audio in time, but lossy
+  ([Phase 8 plan](PHASE8_PLAN.md), "Today").
+- Decision:
+  - The frames are rendered through `render_video` without audio into a hidden temporary file. `soundtrack.py` then
+    muxes the song's audio file into the final `.mov` with ffmpeg: the stream is copied as it is, or stored as PCM
+    for a part of the song and for codecs a `.mov` cannot hold. A lossy stream whose copy decodes differently is
+    stored as its decoded PCM instead (A1).
+  - Every render decodes the video's audio and the audio file (the same range for a part) to 64-bit floats and
+    compares their MD5 sums. A mismatch fails the render and leaves no file.
+  - Two formats, both `.mov` with the original audio: standard H.264 (CRF 18), `<song file name>.mov`, and ProRes 422,
+    `<song file name>_prores.mov` (C1). The command offers the same two; `-o` must end in `.mov` (B1).
+  - The page's "Render video" opens a dialog with both formats, the file name and a ProRes size estimate, and
+    remembers the last choice in the app's `settings.json`.
+- Consequences: A video's audio is the song's samples exactly, checked on every render; the owner's song matched
+  byte for byte. Files grow by the audio file's size (about 82 MB for 5 minutes of 24-bit stereo). The check adds a
+  few seconds. audio-spectrum-app is unchanged; a pass-through option there (A2) stays a possible proposal in its own
+  repository. Videos edited further must match the editor's frame rate (`[video] fps`). Rejected: AAC in `.mp4` as a
+  default or option (lossy) and the command keeping `.mp4` (B2). Apple Lossless inside `.mp4` was left out of this
+  phase.

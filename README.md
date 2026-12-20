@@ -7,10 +7,11 @@ title, lyrics captions that fade in and out at the bottom, credits, and an audio
 [audio-spectrum-app](https://github.com/musica-sanare/audio-spectrum-app), with the song's audio. It replaces a manual
 workflow of caption images layered in a video editor.
 
-**Status:** Phase 7 accepted, version 0.6.0: the app starts from the Dock with its own icon, makes a new song from
+**Status:** Phase 8 accepted, version 0.7.0: the app starts from the Dock with its own icon, makes a new song from
 files in any folder, times it, sets its whole look including the spectrum, previews the whole video in seconds and
-renders it, all on one page. A fresh clone installs with `uv sync` alone. See the
-[Phase 7 acceptance](docs/working/PHASE7_ACCEPTANCE.md).
+renders it, all on one page. Videos carry the song's audio file unchanged, checked sample for sample, in a standard
+H.264 or a ProRes `.mov`. A fresh clone installs with `uv sync` alone. See the
+[Phase 8 acceptance](docs/working/PHASE8_ACCEPTANCE.md).
 
 ## What it does today
 

@@ -38,4 +38,5 @@ video, start with the [User guide](USER_GUIDE.md). To work on the code, start wi
 | [Phase 7 plan](../working/PHASE7_PLAN.md) | An app icon drawn by code and preparing the repository to go public: the icon, the public release checklist, audio-spectrum-app by tag, `SECURITY.md`. |
 | [Phase 7 acceptance](../working/PHASE7_ACCEPTANCE.md) | Phase 7 acceptance report: the owner's choice of icon, criteria, the fresh-clone check, measured icon times, repository safety, open items. |
 | [Phase 8 plan](../working/PHASE8_PLAN.md) | Videos with the song's original audio: the measured audio drift in iMovie, the standard and ProRes formats, the render dialog, the sample check. |
+| [Phase 8 acceptance](../working/PHASE8_ACCEPTANCE.md) | Phase 8 acceptance report: the owner's check, the byte-for-byte audio comparison, criteria, render times and sizes, findings on the iMovie drift, open items. |
 | [Public release checklist](../working/PUBLIC_RELEASE.md) | Every check before the repository goes public, with results and dates, and the owner's steps for the switch and the GitHub settings after it. |
