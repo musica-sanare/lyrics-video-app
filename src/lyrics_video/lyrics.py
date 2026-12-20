@@ -1,11 +1,18 @@
 """Lyrics files: one caption per line, a separator between the two rows of a caption."""
 
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
 from lyrics_video.errors import LyricsError
 
 MAX_ROWS = 2
+
+
+def composed(text: str) -> str:
+    """The text with composed characters (NFC). macOS gives file names decomposed (び as ひ and a combining
+    dakuten), and fonts without the combining mark drop it when the text is drawn."""
+    return unicodedata.normalize("NFC", text)
 
 
 @dataclass(frozen=True)
@@ -22,7 +29,7 @@ class Caption:
 def parse_lyrics(text: str, separator: str, source: str = "lyrics") -> list[Caption]:
     """Split a lyrics text into captions, skipping empty and blank lines."""
     captions = []
-    for index, line in enumerate(text.split("\n")):
+    for index, line in enumerate(composed(text).split("\n")):
         line = line.rstrip("\r")
         if not line.strip():
             continue

@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Literal
 
 from lyrics_video.errors import LyricsError
-from lyrics_video.lyrics import MAX_ROWS, Caption
+from lyrics_video.lyrics import MAX_ROWS, Caption, composed
 from lyrics_video.output import write_text
 
 TIME_TAG = re.compile(r"\[(\d+):(\d{2})(?:[.:](\d{1,3}))?\]")
@@ -44,7 +44,7 @@ class Merged:
 def parse_lrc(text: str, separator: str, source: str = "timing") -> list[TimedLine]:
     lines: list[TimedLine] = []
     numbers: list[int] = []
-    for index, line in enumerate(text.split("\n")):
+    for index, line in enumerate(composed(text).split("\n")):
         number = index + 1
         line = line.rstrip("\r")
         if not line.strip() or ID_TAG.fullmatch(line):

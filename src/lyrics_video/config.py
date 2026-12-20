@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, PositiveFloat, PositiveInt, V
 
 from lyrics_video.design import Design, check_design_name, load_design, user_design_folder
 from lyrics_video.errors import ConfigError, OutputExistsError
-from lyrics_video.lyrics import read_lyrics
+from lyrics_video.lyrics import composed, read_lyrics
 from lyrics_video.output import write_text
 
 # Sections of the caption image commands, removed in version 0.2.0 (Phase 3 plan, "Removing captions and compare").
@@ -119,8 +119,8 @@ def parse_song(text: str, path: Path) -> Song:
         separator=song.separator,
         timing=resolve_path(song.timing, base) if song.timing else None,
         audio=resolve_path(song.audio, base) if song.audio else None,
-        title=song.title,
-        credits=tuple(song.credits),
+        title=composed(song.title),
+        credits=tuple(composed(line) for line in song.credits),
         background_image=resolve_path(song.background_image, base) if song.background_image else None,
         default_font=resolve_path(song.fonts.default, base) if song.fonts.default else None,
         design=song_design(path, *_design_name(song.design)),
@@ -249,8 +249,8 @@ def create_song(
     folder = path.parent
     document = tomlkit.document()
     document.add(tomlkit.comment("A song file made by lyrics-video's New song page. Paths are relative to this file."))
-    document.add("title", title)
-    document.add("credits", credits)
+    document.add("title", composed(title))
+    document.add("credits", [composed(line) for line in credits])
     document.add("audio", path_in_song_file(audio, folder))
     document.add("background_image", path_in_song_file(background_image, folder))
     document.add("lyrics", path_in_song_file(lyrics, folder))
@@ -281,6 +281,10 @@ def write_song_settings(path: Path, values: dict[str, Any]) -> Song:
         value = values[key]
         if key in SONG_FILES:
             value = path_in_song_file(Path(value), path.parent)
+        elif key == "title":
+            value = composed(value)
+        elif key == "credits":
+            value = [composed(line) for line in value]
         if key in document:
             document[key] = value
         else:

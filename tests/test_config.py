@@ -273,6 +273,24 @@ def test_a_new_song_names_its_files_where_they_are(tmp_path):
     assert names == ["tone.toml", "tone.wav", "words.txt"], "nothing copied"
 
 
+DECOMPOSED_BI = "\u3072\u3099"  # ひ and a combining dakuten, as macOS gives file names
+
+
+def test_decomposed_titles_and_credits_are_composed(tmp_path):
+    audio, image, lyrics = song_inputs(tmp_path)
+
+    song = create_song(tmp_path / "tone.toml", audio, image, lyrics, DECOMPOSED_BI, [DECOMPOSED_BI], "soft")
+
+    data = tomllib.loads((tmp_path / "tone.toml").read_text(encoding="utf-8"))
+    assert (data["title"], data["credits"]) == ("び", ["び"])
+    assert (song.title, song.credits) == ("び", ("び",))
+    write_song_settings(tmp_path / "tone.toml", {"title": DECOMPOSED_BI, "credits": [DECOMPOSED_BI]})
+    data = tomllib.loads((tmp_path / "tone.toml").read_text(encoding="utf-8"))
+    assert (data["title"], data["credits"]) == ("び", ["び"])
+    loaded = load_song(write_song(tmp_path, f'title = "{DECOMPOSED_BI}"\ncredits = ["{DECOMPOSED_BI}"]\n'))
+    assert (loaded.title, loaded.credits) == ("び", ("び",))
+
+
 def test_a_new_song_with_a_font_under_the_home_folder(tmp_path):
     audio, image, lyrics = song_inputs(tmp_path)
     font = Path.home() / "Fonts" / "mine.otf"

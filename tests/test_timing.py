@@ -17,6 +17,10 @@ from lyrics_video.timing import (
 LRC = "[ti:A made-up song]\n[00:12.40]first row;second row\n[00:17.85]the next caption\n[00:23.10]\n\n[01:41]after a pause\n"
 
 
+def test_decomposed_characters_are_composed():
+    assert parse_lrc("[00:01.00]\u3072\u3099\n", ";") == [TimedLine(("び",), 1.0)]
+
+
 def test_reading_captions_ends_and_rows():
     assert parse_lrc(LRC, ";") == [
         TimedLine(("first row", "second row"), 12.4),

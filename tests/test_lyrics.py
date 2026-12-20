@@ -18,6 +18,10 @@ def test_windows_line_ends_are_removed():
     assert parse_lyrics("a\r\nb;c\r\n", ";") == [Caption(0, ("a",)), Caption(1, ("b", "c"))]
 
 
+def test_decomposed_characters_are_composed():
+    assert parse_lyrics("\u3072\u3099;\u30cf\u309a", ";") == [Caption(0, ("び", "パ"))]
+
+
 def test_a_custom_separator():
     assert parse_lyrics("a|b;c", "|") == [Caption(0, ("a", "b;c"))]
 
