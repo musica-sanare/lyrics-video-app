@@ -1,4 +1,4 @@
-<!-- source: docs/en/README.md blob ed272bf226b83e51271705f128a298a5d6d1acac -->
+<!-- source: docs/en/README.md blob 85b9ea3a3d9f643a55a30b07407cbd4343d74d3b -->
 [English](../en/README.md) | 日本語 · [リポジトリの README](../../README.ja.md)
 
 > この文書は[英語版](../en/README.md)の翻訳。内容が異なる場合は英語版が優先する。
@@ -38,4 +38,5 @@
 | [Phase 6 acceptance](../working/PHASE6_ACCEPTANCE.md)（英語のみ） | Phase 6 の受け入れ報告：オーナーの確認とそこから出た二つの修正、基準、起動時間の計測、リポジトリの安全性、未決事項。 |
 | [Phase 7 plan](../working/PHASE7_PLAN.md)（英語のみ） | コードで描くアプリアイコンと、リポジトリ公開の準備：アイコン、公開前チェックリスト、タグ指定の audio-spectrum-app、`SECURITY.md`。 |
 | [Phase 7 acceptance](../working/PHASE7_ACCEPTANCE.md)（英語のみ） | Phase 7 の受け入れ報告：オーナーが選んだアイコン、基準、新しい clone での確認、アイコン作成時間の計測、リポジトリの安全性、未決事項。 |
+| [Phase 8 plan](../working/PHASE8_PLAN.md)（英語のみ） | 曲の元の音声をそのまま入れる動画：iMovie での音ずれの計測、標準と ProRes の 2 形式、書き出しダイアログ、サンプル単位の確認。 |
 | [Public release checklist](../working/PUBLIC_RELEASE.md)（英語のみ） | 公開前のすべての確認と結果・日付、公開の切り替えと直後の GitHub 設定のオーナー手順。 |
