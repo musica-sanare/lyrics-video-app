@@ -107,3 +107,10 @@ dialog::backdrop { background: #000000a0; }
 #guide kbd { background: #2a2f38; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
 #guide form { text-align: right; margin: 0; }
 #waiting p { margin: 0; }
+#render-dialog h2 { margin: 0 0 8px; font-size: 18px; }
+#render-dialog fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 0 0 8px; }
+#render-dialog .choice { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; cursor: pointer; }
+#render-dialog .choice span { display: flex; flex-direction: column; gap: 2px; }
+#render-dialog small { color: var(--muted); }
+#render-dialog code { overflow-wrap: anywhere; }
+#render-dialog .buttons { display: flex; justify-content: flex-end; gap: 8px; }

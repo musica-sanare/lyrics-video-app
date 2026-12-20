@@ -1,4 +1,4 @@
-<!-- source: docs/en/ARCHITECTURE.md blob b9744c624ec34c6e96be32b3c791b9a33e79da7a -->
+<!-- source: docs/en/ARCHITECTURE.md blob 6aecf2c3dcc48543abab04fa730802a44a4c716f -->
 [English](../en/ARCHITECTURE.md) | 日本語 · [目次に戻る](README.md)
 
 > この文書は[英語版](../en/ARCHITECTURE.md)の翻訳。内容が異なる場合は英語版が優先する。
@@ -163,8 +163,11 @@ flowchart LR
   動画と同じデザイン・字幕・スペクトラムが映る。出力はセッションの一時フォルダで、前のプレビューは完成したときに置き換える。
   `GET /api/preview/video` が配信し、トークンは音声と同じく URL でも受け付ける。ページは音を消して再生し、唯一の時計である
   `<audio>` 要素との差を 0.1 秒以内に保つ。プレビュー作成後に変えた行には印を付ける。サーバーを止めると `SyncSession.close` がフォルダを消す。
-- 「動画を書き出す」はセッションの `RenderTask` を始める。`prepare_render` はリクエストの中で動くので、エラーはすぐに返る。
-  そのあと `render` がバックグラウンドのスレッドで動き、`cancel` はページのキャンセルにつながる。ページはタスクの状態を定期的に問い合わせる。
+- 「動画を書き出す」はまずダイアログを開き、`GET /api/render/options` の内容を表示する。内容は 2 つの形式（`h264`、`prores`）、
+  それぞれのファイル名、ProRes の容量の見積もり（`prores_bytes`）、前回選んだ形式（アプリの `settings.json` の `render_codec`）だ。
+  選んだ `codec` を付けた `POST /api/render` は、その形式を覚えてからセッションの `RenderTask` を始める。
+  `prepare_render` はリクエストの中で動くので、エラーはすぐに返る。そのあと `render` がバックグラウンドのスレッドで動き、
+  `cancel` はページのキャンセルにつながる。ページはタスクの状態を定期的に問い合わせる。状態の `step` は `frames`、次に `audio` になる。
   書き出すのは保存済みのタイミングファイルだけ。書き出しは動画とプレビューを合わせて一度に 1 つで、動画の書き出し中は保存を断る。サーバーを止めると書き出しをキャンセルし、終わるまで待つ。
 
 ## 3. どの変更でも守る決まり

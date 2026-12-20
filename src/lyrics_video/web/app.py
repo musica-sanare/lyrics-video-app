@@ -39,7 +39,16 @@ from lyrics_video.design import Design, builtin_design_names, user_design_folder
 from lyrics_video.errors import ConfigError, LyricsVideoError, OutputExistsError
 from lyrics_video.fonts import FONT_FOLDERS, font_faces
 from lyrics_video.lyrics import read_lyrics
-from lyrics_video.render import PreparedRender, default_output, prepare_preview, prepare_render, preview_size, render
+from lyrics_video.render import (
+    Codec,
+    PreparedRender,
+    default_output,
+    prepare_preview,
+    prepare_render,
+    preview_size,
+    prores_bytes,
+    render,
+)
 from lyrics_video.timing import Merged, TimedLine, check_inside, check_lines, merge, read_lrc, write_lrc
 from lyrics_video.web import dialogs
 
@@ -177,6 +186,17 @@ class QuitRequest(BaseModel):
 
 class RenderRequest(BaseModel):
     overwrite: bool = False
+    codec: Codec | None = None
+    """The video format; None means the one chosen last (`remembered_codec`)."""
+
+
+CODECS: tuple[Codec, ...] = ("h264", "prores")
+
+
+def remembered_codec() -> Codec:
+    """The video format chosen last on the page, standard (H.264) at first."""
+    codec = read_settings().get("render_codec")
+    return codec if codec in CODECS else "h264"
 
 
 class RenderTask:
@@ -398,8 +418,10 @@ class SyncSession:
         write_lrc(self.timing_path, lines, self.song.separator, backup=True)
         return {"timing_file": self.timing_path.name}
 
-    def start_render(self, overwrite: bool) -> None:
-        """Render the saved timing file, never the page's unsaved edits, to the `render` command's default file."""
+    def start_render(self, overwrite: bool, codec: Codec | None = None) -> None:
+        """Render the saved timing file, never the page's unsaved edits, to the `render` command's default file for
+        `codec` (the one chosen last if None), and remember the choice."""
+        codec = codec or remembered_codec()
         if not self.starting.acquire(blocking=False):
             raise RenderBusyError("a video is already being rendered")
         try:
@@ -407,12 +429,28 @@ class SyncSession:
             song = dataclasses.replace(self.song, timing=self.timing_path)
             if not self.timing_path.exists():
                 raise ConfigError(f"{self.timing_path.name} does not exist yet; save the timing first")
-            output = default_output(song)
+            output = default_output(song, codec=codec)
             if output.exists() and not overwrite:
                 raise RenderOutputExistsError(f"{output.relative_to(self.song.path.parent)} exists")
-            self.render.start(prepare_render(song, output=output, overwrite=overwrite))
+            remember(render_codec=codec)
+            self.render.start(prepare_render(song, output=output, overwrite=overwrite, codec=codec))
         finally:
             self.starting.release()
+
+    def render_options(self) -> dict:
+        """The formats the render dialog offers: each one's file and, for ProRes, an estimated size."""
+        folder = self.song.path.parent
+        return {
+            "codec": remembered_codec(),
+            "formats": [
+                {
+                    "codec": codec,
+                    "output": str(default_output(self.song, codec=codec).relative_to(folder)),
+                    "bytes": prores_bytes(self.song, self.preview.duration) if codec == "prores" else None,
+                }
+                for codec in CODECS
+            ],
+        }
 
     def start_preview(self, request: PreviewRequest) -> None:
         """Render the preview from the page's current lines and design, saved or not, into a temporary folder."""
@@ -705,8 +743,12 @@ def create_app(
 
     @app.post("/api/render")
     def start_render(request: RenderRequest) -> dict:
-        songs.current().start_render(request.overwrite)
+        songs.current().start_render(request.overwrite, request.codec)
         return songs.current().render.snapshot(songs.current().song.path.parent)
+
+    @app.get("/api/render/options")
+    def render_options() -> dict:
+        return songs.current().render_options()
 
     @app.post("/api/render/cancel")
     def cancel_render() -> dict:

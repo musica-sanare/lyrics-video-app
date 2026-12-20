@@ -83,6 +83,7 @@ async function setLanguage(language) {
   if (state.render.snapshot) showRender(state.render.snapshot);
   if (state.mode === "design") showDesign();
   if ($("guide").open) showGuide();
+  if ($("render-dialog").open) showRenderDialog();
   if (!$("home").hidden) showHome();
   render();
 }
@@ -322,18 +323,56 @@ const unsaved = () => Boolean(state.song) && (state.dirty || state.design.dirty)
 const rendering = () => state.render.snapshot?.state === "running";
 const renderingVideo = () => rendering() && state.render.snapshot.kind !== "preview";
 
+// "Render video" first asks for the format: standard (H.264) or ProRes, both with the song's audio as it is.
+async function openRenderDialog() {
+  if (unsaved() || !state.song?.timing_exists || rendering()) return;
+  try {
+    state.render.options = await (await api("/api/render/options")).json();
+  } catch (error) {
+    showError(error);
+    return;
+  }
+  for (const input of document.querySelectorAll('#render-form input[name="codec"]')) {
+    input.checked = input.value === state.render.options.codec;
+  }
+  showRenderDialog();
+  // Escape closes the dialog without changing returnValue, so the last "render" must not start another render.
+  $("render-dialog").returnValue = "";
+  $("render-dialog").showModal();
+  $("render-start").focus();
+}
+
+const chosenCodec = () => document.querySelector('#render-form input[name="codec"]:checked')?.value ?? "h264";
+
+function showRenderDialog() {
+  const options = state.render.options;
+  if (!options) return;
+  const format = (codec) => options.formats.find((item) => item.codec === codec);
+  $("render-file").textContent = format(chosenCodec()).output;
+  $("render-prores-note").textContent = t("render_dialog.prores_note", { size: formatBytes(format("prores").bytes) });
+}
+
+function formatBytes(bytes) {
+  if (bytes == null) return "–";
+  return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`;
+}
+
+function closeRenderDialog() {
+  if ($("render-dialog").returnValue === "render") startRender(false, chosenCodec());
+}
+
 // The server renders the saved timing file, so the button waits for Save; an existing video is replaced only on a yes.
-async function startRender(overwrite = false) {
+async function startRender(overwrite = false, codec = null) {
   if (unsaved() || !state.song?.timing_exists || rendering()) return;
   $("render").disabled = true;
   showRender({ kind: "video", state: "preparing" });
   try {
-    showRender(await (await api("/api/render", { overwrite })).json());
+    showRender(await (await api("/api/render", { overwrite, codec })).json());
     pollRender();
   } catch (error) {
     if (error.code === "output_exists" && !overwrite) {
       $("render-bar").hidden = true;
-      if (confirm(t("render.replace", { file: error.message.replace(/ exists$/, "") }))) return startRender(true);
+      if (confirm(t("render.replace", { file: error.message.replace(/ exists$/, "") }))) return startRender(true, codec);
     } else {
       showRender({ kind: "video", state: "failed", error: { message: error.message } });
     }
@@ -418,6 +457,10 @@ function showRender(snapshot) {
       text = t(`${prefix}.preparing`);
       break;
     case "running": {
+      if (!preview && snapshot.step === "audio") {
+        text = t("render.adding_audio", { file: snapshot.output });
+        break;
+      }
       const left = snapshot.frame > 0 ? Math.round((snapshot.elapsed * (snapshot.frames - snapshot.frame)) / snapshot.frame) : null;
       text = t(`${prefix}.running`, {
         file: snapshot.output,
@@ -428,6 +471,7 @@ function showRender(snapshot) {
     }
     case "done":
       text = t(`${prefix}.done`, { file: snapshot.output, seconds: Math.round(snapshot.elapsed) });
+      if (!preview) text += " " + t("render.audio_matches");
       break;
     case "cancelled":
       text = t(`${prefix}.cancelled`);
@@ -1201,7 +1245,7 @@ function moveSelection(step, extend) {
 
 document.addEventListener("keydown", (event) => {
   if (["INPUT", "SELECT", "TEXTAREA"].includes(event.target.tagName) || !state.song) return;
-  if ($("guide").open || $("waiting").open) return;
+  if ($("guide").open || $("waiting").open || $("render-dialog").open) return;
   const key = event.key;
   const command = event.metaKey || event.ctrlKey;
   if (command && (key === "s" || key === "S")) {
@@ -1678,7 +1722,9 @@ async function start() {
     designChanged(true);
   });
   $("save").addEventListener("click", save);
-  $("render").addEventListener("click", () => startRender());
+  $("render").addEventListener("click", openRenderDialog);
+  $("render-dialog").addEventListener("close", closeRenderDialog);
+  $("render-form").addEventListener("change", showRenderDialog);
   $("preview-video").addEventListener("click", startPreview);
   $("render-cancel").addEventListener("click", cancelRender);
   $("render-reveal").addEventListener("click", revealRender);

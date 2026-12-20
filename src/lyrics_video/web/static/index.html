@@ -69,6 +69,22 @@
   <form method="dialog"><button type="submit" data-i18n="guide.close">Close</button></form>
 </dialog>
 <dialog id="waiting"><p data-i18n="waiting.text">Choose in the Finder's dialog.</p></dialog>
+<dialog id="render-dialog">
+  <h2 data-i18n="render_dialog.title">Render video</h2>
+  <form id="render-form" method="dialog">
+    <fieldset>
+      <legend data-i18n="render_dialog.format">Format</legend>
+      <label class="choice"><input type="radio" name="codec" value="h264"><span><strong data-i18n="render_dialog.h264">Standard</strong><small data-i18n="render_dialog.h264_note"></small></span></label>
+      <label class="choice"><input type="radio" name="codec" value="prores"><span><strong data-i18n="render_dialog.prores">ProRes</strong><small id="render-prores-note"></small></span></label>
+    </fieldset>
+    <p data-i18n="render_dialog.audio">Audio: the song's audio file as it is (no loss).</p>
+    <p><span data-i18n="render_dialog.file">File:</span> <code id="render-file"></code></p>
+    <div class="buttons">
+      <button type="submit" value="cancel" data-i18n="render_dialog.cancel">Cancel</button>
+      <button id="render-start" type="submit" value="render" data-i18n="render_dialog.render">Render</button>
+    </div>
+  </form>
+</dialog>
 
 <div id="error" class="error" role="alert" hidden><strong data-i18n="error.title">Error</strong> <span id="error-message"></span> <button id="error-close" type="button">×</button></div>
 <div id="render-bar" class="render-bar" role="status" hidden>

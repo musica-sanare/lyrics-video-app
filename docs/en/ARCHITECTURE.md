@@ -182,10 +182,13 @@ flowchart LR
   accepted in the URL, as for the audio). The page plays it muted and keeps it within 0.1 s of the `<audio>` element,
   which stays the one clock, and marks lines changed since the preview was made. `SyncSession.close` removes the folder
   when the server stops.
-- "Render video" starts the session's `RenderTask`: `prepare_render` runs in the request, so its errors answer at
-  once; `render` then runs in a background thread with `cancel` tied to the page's Cancel. The page polls the task's
-  state. Only the saved timing file is rendered, one render (video or preview) at a time, and Save is refused while
-  a video renders. Stopping the server cancels the render and waits for it.
+- "Render video" first opens a dialog filled from `GET /api/render/options`: the two formats (`h264`, `prores`), their
+  files and the ProRes size estimate (`prores_bytes`), and the format chosen last (`render_codec` in the app's
+  `settings.json`). `POST /api/render` with the chosen `codec` remembers it and starts the session's `RenderTask`:
+  `prepare_render` runs in the request, so its errors answer at once; `render` then runs in a background thread with
+  `cancel` tied to the page's Cancel. The page polls the task's state, whose `step` is `frames` and then `audio`.
+  Only the saved timing file is rendered, one render (video or preview) at a time, and Save is refused while a video
+  renders. Stopping the server cancels the render and waits for it.
 
 ## 3. Rules every change keeps
 

@@ -17,6 +17,7 @@ from test_render import probe
 
 from lyrics_video.cli import EXIT_FAILED, main
 from lyrics_video.config import load_song
+from lyrics_video.render import prores_bytes
 from lyrics_video.still import make_stills
 from lyrics_video.web import app as web_app
 from lyrics_video.web.app import STATIC, Songs, SyncSession, create_app
@@ -326,6 +327,36 @@ def test_an_existing_video_is_replaced_only_when_asked(render_client, song, held
     assert allowed.json()["state"] == "running"
 
 
+def test_the_render_dialog_offers_two_formats(render_client, session):
+    options = get(render_client, "/api/render/options").json()
+
+    assert options["codec"] == "h264"
+    assert [(item["codec"], item["output"]) for item in options["formats"]] == [
+        ("h264", "videos/song.mov"),
+        ("prores", "videos/song_prores.mov"),
+    ]
+    assert options["formats"][0]["bytes"] is None
+    assert options["formats"][1]["bytes"] == prores_bytes(session.song, session.preview.duration) > 0
+
+
+def test_the_chosen_format_is_rendered_and_remembered(render_client, held):
+    post(render_client, "/api/timing", {"lines": TIMED})
+
+    started = post(render_client, "/api/render", {"codec": "prores"})
+    post(render_client, "/api/render/cancel", {})
+    wait_for_render(render_client)
+
+    assert started.json()["output"] == "videos/song_prores.mov"
+    assert get(render_client, "/api/render/options").json()["codec"] == "prores"
+    assert post(render_client, "/api/render", {}).json()["output"] == "videos/song_prores.mov"
+
+
+def test_an_unknown_format_is_refused(render_client):
+    post(render_client, "/api/timing", {"lines": TIMED})
+
+    assert post(render_client, "/api/render", {"codec": "mp4"}).status_code == 422
+
+
 def test_cancelling_a_render(render_client, held):
     post(render_client, "/api/timing", {"lines": TIMED})
     post(render_client, "/api/render", {})
@@ -363,6 +394,7 @@ def test_show_in_finder_only_for_the_finished_video(render_client, song, held, m
 
 def test_render_routes_need_the_token(render_client):
     assert render_client.get("/api/render").status_code == 403
+    assert render_client.get("/api/render/options").status_code == 403
     for path in ("/api/render", "/api/render/cancel", "/api/render/reveal"):
         assert render_client.post(path, json={}).status_code == 403
 

@@ -217,9 +217,14 @@ uv run lyrics-video start
 6. **Save:** the Save button or `⌘S` writes the timing file, and the design into the song file when it changed.
    Nothing is written before that, and leaving the page with unsaved changes asks first.
 7. **Render video:** renders the whole video from the saved timing and design, as the `render` command does
-   (section 5), into `videos/<song file name>.mov` with the song's audio unchanged.
+   (section 5), with the song's audio unchanged ("The audio in the video" in section 5).
+   - The button opens a dialog to choose the format: **Standard** (H.264, `videos/<song file name>.mov`) or
+     **ProRes** (ProRes 422 for editing, `videos/<song file name>_prores.mov`, with an estimated size). The dialog
+     shows the file and remembers the format chosen last. Render starts it; Cancel or `Esc` closes it.
    - The button waits until everything is saved, so the video always matches the timing file and the song file.
-   - A bar shows the progress and the time left. Cancel stops the render and leaves no file.
+   - A bar shows the progress and the time left, then "Adding the song's audio…" while the audio is added and
+     checked. When done, it says that the audio matches the song's audio file. Cancel stops the render at any step
+     and leaves no file.
    - An existing video is replaced only after you confirm. When the video is done, "Show in Finder" selects it.
    - While the render runs, stills still work, but Save waits until the render is done or cancelled.
    - One render runs at a time: the video or a preview.
